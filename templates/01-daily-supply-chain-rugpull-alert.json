@@ -3,6 +3,70 @@
   "nodes": [
     {
       "parameters": {
+        "content": "## TimeMoat Daily Supply-Chain Monitor\n\nAutomatically checks verified daily diffs across **15 developer & AI supply-chain registries** (LLM pricing, HuggingFace models, Homebrew casks, Chrome/Firefox extensions, WordPress, JetBrains, Grafana, Atlassian, MCP Registry, NuGet) and posts high-signal alerts to Slack.\n\n### Setup (2 minutes)\n1. Connect your **Slack** credential in **Send Slack Alert** and set your target channel (default `#supply-chain-alerts`).\n2. *(Optional)* Edit `targetVaults` in the **Filter Priority Radars** Code node to focus on the registries your team cares about.\n3. Activate the workflow — TimeMoat's read-only MCP endpoint requires **no API key**.",
+        "height": 380,
+        "width": 340,
+        "color": 5
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000101",
+      "name": "Sticky Note — Overview & Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 1. Schedule & Fetch Verified Diffs\nRuns daily at **08:00 UTC** and queries TimeMoat's free read-only `/mcp` endpoint (`list_verified_anomalies`, `limit: 50`) with SHA-256 provenance and canonical official source URLs.",
+        "height": 340,
+        "width": 440,
+        "color": 7
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000102",
+      "name": "Sticky Note — Step 1 Fetch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2. Filter High-Signal Alerts & Guard Empty Runs\nKeeps only priority radars (`risk`, `drop`, or `hike` events), formats a clean Slack digest with SHA-256 digests + official source links, and skips posting when no priority anomalies occurred.",
+        "height": 340,
+        "width": 440,
+        "color": 6
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000103",
+      "name": "Sticky Note — Step 2 Filter",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 3. Deliver to Slack\nPosts the formatted summary to your chosen Slack channel. Swap this node for Discord, Microsoft Teams, or Email if preferred.",
+        "height": 340,
+        "width": 300,
+        "color": 4
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000104",
+      "name": "Sticky Note — Step 3 Notify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        140
+      ]
+    },
+    {
+      "parameters": {
         "rule": {
           "interval": [
             {
@@ -17,14 +81,30 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        240,
+        260,
         300
       ]
     },
     {
       "parameters": {
-        "method": "GET",
-        "url": "https://supplyradar.bearcatty.workers.dev/data/anomalies.json",
+        "method": "POST",
+        "url": "https://supplyradar.bearcatty.workers.dev/mcp",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-timemoat-template/1.0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_verified_anomalies\",\"arguments\":{\"limit\":50}}}",
         "options": {
           "response": {
             "response": {
@@ -44,7 +124,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const payload = $input.first().json;\nconst targetVaults = new Set([\n  'ai-model-rates',\n  'hf-model-watch',\n  'brew-cask-watch',\n  'wp-plugin-watch',\n  'grafana-plugin-watch',\n  'atlassian-app-watch'\n]);\n\nconst matches = (payload.items || [])\n  .filter((item) => targetVaults.has(item.vault) && (item.severity === 'risk' || item.severity === 'drop'))\n  .slice(0, 12);\n\nconst lines = matches.map((m) =>\n  `• *[${m.delta_badge}]* ${m.title} (_${m.vault_label}_)\\n  ${m.summary}\\n  SHA-256: \\`${m.sha256}\\` | <${m.source_url}|Official Source>`\n);\n\nconst header = `*TimeMoat Supply-Chain Alert* (Snapshot: \\`${payload.latest_snapshot_utc}\\` UTC · ${matches.length} priority signals)`;\n\nreturn [\n  {\n    json: {\n      snapshotUtc: payload.latest_snapshot_utc,\n      matchCount: matches.length,\n      slackText: lines.length ? `${header}\\n\\n${lines.join('\\n\\n')}` : `${header}\\nNo priority anomalies detected.`,\n      items: matches\n    }\n  }\n];"
+        "jsCode": "const rpc = $input.first().json;\nconst rawText = rpc?.result?.content?.[0]?.text || '{}';\nconst payload = typeof rawText === 'string' ? JSON.parse(rawText) : rawText;\n\nconst targetVaults = new Set([\n  'ai-model-rates',\n  'enterprise-ai-rates',\n  'gpu-neocloud-index',\n  'hf-model-watch',\n  'brew-cask-watch',\n  'chrome-ext-watch',\n  'wp-plugin-watch',\n  'jetbrains-market-watch',\n  'grafana-plugin-watch',\n  'atlassian-app-watch'\n]);\n\nconst matches = (payload.anomalies || payload.items || [])\n  .filter((item) => targetVaults.has(item.radar || item.vault) && ['risk', 'drop', 'hike'].includes(item.severity))\n  .slice(0, 12);\n\nconst lines = matches.map((m) =>\n  `• *[${m.delta_badge}]* ${m.title} (_${m.radar || m.vault_label || 'TimeMoat'}_)\\n  ${m.summary}\\n  SHA-256: \\`${m.sha256 || 'n/a'}\\` | <${m.source_url}|Official Source>`\n);\n\nconst snapshotUtc = payload.latest_snapshot_utc || matches[0]?.date || 'latest';\nconst header = `*TimeMoat Supply-Chain Alert* (Snapshot: \\`${snapshotUtc}\\` UTC · ${matches.length} priority signals)`;\n\nreturn [\n  {\n    json: {\n      snapshotUtc,\n      matchCount: matches.length,\n      slackText: lines.length ? `${header}\\n\\n${lines.join('\\n\\n')}` : `${header}\\nNo priority anomalies detected.`,\n      items: matches\n    }\n  }\n];"
       },
       "id": "a1b2c3d4-0001-4000-8000-000000000003",
       "name": "Filter Priority Radars & Format Alert",
@@ -102,8 +182,8 @@
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.2,
       "position": [
-        1200,
-        240
+        1220,
+        300
       ]
     }
   ],
