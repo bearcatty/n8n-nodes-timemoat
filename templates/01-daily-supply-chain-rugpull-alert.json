@@ -1,0 +1,175 @@
+{
+  "name": "TimeMoat: Daily Supply-Chain Rug-Pull & Anomaly Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "Daily 08:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://supplyradar.bearcatty.workers.dev/data/anomalies.json",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000002",
+      "name": "Fetch Supply-Chain Anomalies",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json;\nconst targetVaults = new Set([\n  'ai-model-rates',\n  'hf-model-watch',\n  'brew-cask-watch',\n  'wp-plugin-watch',\n  'grafana-plugin-watch',\n  'atlassian-app-watch'\n]);\n\nconst matches = (payload.items || [])\n  .filter((item) => targetVaults.has(item.vault) && (item.severity === 'risk' || item.severity === 'drop'))\n  .slice(0, 12);\n\nconst lines = matches.map((m) =>\n  `• *[${m.delta_badge}]* ${m.title} (_${m.vault_label}_)\\n  ${m.summary}\\n  SHA-256: \\`${m.sha256}\\` | <${m.source_url}|Official Source>`\n);\n\nconst header = `*TimeMoat Supply-Chain Alert* (Snapshot: \\`${payload.latest_snapshot_utc}\\` UTC · ${matches.length} priority signals)`;\n\nreturn [\n  {\n    json: {\n      snapshotUtc: payload.latest_snapshot_utc,\n      matchCount: matches.length,\n      slackText: lines.length ? `${header}\\n\\n${lines.join('\\n\\n')}` : `${header}\\nNo priority anomalies detected.`,\n      items: matches\n    }\n  }\n];"
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000003",
+      "name": "Filter Priority Radars & Format Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-match-count",
+              "leftValue": "={{ $json.matchCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000004",
+      "name": "Has Anomalies?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#supply-chain-alerts",
+          "mode": "name"
+        },
+        "text": "={{ $json.slackText }}",
+        "otherOptions": {}
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000005",
+      "name": "Send Slack Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Daily 08:00 UTC": {
+      "main": [
+        [
+          {
+            "node": "Fetch Supply-Chain Anomalies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Supply-Chain Anomalies": {
+      "main": [
+        [
+          {
+            "node": "Filter Priority Radars & Format Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Priority Radars & Format Alert": {
+      "main": [
+        [
+          {
+            "node": "Has Anomalies?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Anomalies?": {
+      "main": [
+        [
+          {
+            "node": "Send Slack Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "timemoat"
+    },
+    {
+      "name": "security"
+    },
+    {
+      "name": "supply-chain"
+    }
+  ]
+}

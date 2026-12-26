@@ -1,0 +1,47 @@
+{
+  "name": "n8n-nodes-timemoat",
+  "version": "0.1.0",
+  "description": "n8n community node for TimeMoat — query live supply-chain anomalies, longitudinal market & cloud prices, OEM PDF warranty cliffs, and the 47-dataset catalog.",
+  "keywords": [
+    "n8n-community-node-package",
+    "timemoat",
+    "supply-chain",
+    "market-prices",
+    "warranty",
+    "open-data"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/bearcatty/n8n-nodes-timemoat",
+  "author": {
+    "name": "bearcatty",
+    "url": "https://github.com/bearcatty"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bearcatty/n8n-nodes-timemoat.git"
+  },
+  "main": "index.js",
+  "scripts": {
+    "build": "tsc && node scripts/copy-icons.js",
+    "dev": "tsc --watch",
+    "clean": "rm -rf dist"
+  },
+  "files": [
+    "dist",
+    "templates"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "nodes": [
+      "dist/nodes/TimeMoat/TimeMoat.node.js"
+    ]
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "n8n-workflow": "^1.76.0",
+    "typescript": "^5.7.2"
+  }
+}

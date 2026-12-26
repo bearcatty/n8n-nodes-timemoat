@@ -1,0 +1,125 @@
+{
+  "name": "TimeMoat: OEM Warranty Cliff & PDF SHA-256 Checker Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "timemoat-warranty-check",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0003-4000-8000-000000000001",
+      "name": "Warranty Lookup Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://supplyradar.bearcatty.workers.dev/data/warranty-tariff-index.json",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "c3d4e5f6-0003-4000-8000-000000000002",
+      "name": "Fetch OEM Warranty PDF Index",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookQuery = $('Warranty Lookup Webhook').first().json.query || {};\nconst q = String(webhookQuery.q || '').trim().toLowerCase();\nconst category = String(webhookQuery.category || '').trim().toLowerCase();\nconst limit = Math.min(Math.max(parseInt(webhookQuery.limit || '20', 10) || 20, 1), 100);\n\nconst payload = $input.first().json;\nlet matches = payload.records || [];\n\nif (category && category !== 'all') {\n  matches = matches.filter((r) => String(r.category || '').toLowerCase() === category);\n}\n\nif (q) {\n  matches = matches.filter((r) =>\n    `${r.brand_or_entity} ${r.summary} ${r.vault} ${(r.key_traps_or_rates || []).join(' ')}`\n      .toLowerCase()\n      .includes(q)\n  );\n}\n\nreturn [\n  {\n    json: {\n      brand: payload.brand,\n      latest_snapshot_utc: payload.latest_snapshot_utc,\n      query: q || null,\n      category: category || 'all',\n      total_matches: matches.length,\n      results: matches.slice(0, limit).map((r) => ({\n        brand_or_entity: r.brand_or_entity,\n        vault: r.vault,\n        category: r.category,\n        summary: r.summary,\n        key_traps_or_rates: r.key_traps_or_rates,\n        pdf_sha256: r.pdf_sha256,\n        pdf_url: r.pdf_url,\n        source_url: r.source_url,\n        verified_utc_date: r.verified_utc_date\n      }))\n    }\n  }\n];"
+      },
+      "id": "c3d4e5f6-0003-4000-8000-000000000003",
+      "name": "Filter Warranty Cliffs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c3d4e5f6-0003-4000-8000-000000000004",
+      "name": "Return JSON Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Warranty Lookup Webhook": {
+      "main": [
+        [
+          {
+            "node": "Fetch OEM Warranty PDF Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch OEM Warranty PDF Index": {
+      "main": [
+        [
+          {
+            "node": "Filter Warranty Cliffs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Warranty Cliffs": {
+      "main": [
+        [
+          {
+            "node": "Return JSON Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "timemoat"
+    },
+    {
+      "name": "warranty"
+    },
+    {
+      "name": "webhook"
+    }
+  ]
+}
